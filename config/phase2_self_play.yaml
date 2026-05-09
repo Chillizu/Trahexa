@@ -1,0 +1,55 @@
+# Phase 2 Self-Play Training Configuration
+# Production parameters for CPU training
+
+# Self-play cycle
+generation_epochs: 10   # tasks per generate cycle
+training_steps: 20       # GRPO steps per training cycle
+num_cycles: 3            # generate-then-train cycles
+
+# Task generation
+task_generation:
+  creativity_prompt: "Propose a novel bash task for a Unix environment."
+  max_attempts: 3        # retries
+  novelty_threshold: 0.80 # lower for CPU throughput
+  min_commands: 1
+
+# Curriculum
+curriculum:
+  zpd_low: 0.30
+  zpd_high: 0.70
+  active_queue_min: 5    # refill when below this
+  queue_max: 200
+
+# Skill store
+skill_store:
+  max_skills: 10000
+  min_successes: 2       # stricter quality filter
+  min_success_rate: 0.50
+
+# Mixed replay
+mixed_replay:
+  phase1_ratio: 0.20
+  phase1_path: "config/phase1_tasks.yaml"
+
+# GRPO
+grpo:
+  learning_rate: 0.00001
+  entropy_coef: 0.03
+  buffer_size: 128        # larger buffer for training quality
+  rollouts_per_task: 2
+
+# Rewards
+rewards:
+  task_quality_bonus: 0.2
+  task_quality_penalty: -0.1
+  skill_extraction_bonus: 0.5
+
+# Checkpoints
+checkpoint:
+  dir: "checkpoints/phase2-self-play"
+  save_every_n_cycles: 1
+
+# Holdout
+holdout:
+  tasks_path: "config/phase1_tasks.yaml"
+  eval_samples: 0          # 3 trials per task for speed
