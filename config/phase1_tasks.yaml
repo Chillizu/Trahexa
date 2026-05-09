@@ -1,0 +1,299 @@
+# Phase 1 Tasks — 20 tasks: 10 training + 10 hold-out variants
+#
+# Training tasks: Agent sees these during GRPO training.
+# Hold-out tasks: Agent NEVER sees these during training — used only for
+#   generalization evaluation every eval_every_steps.
+#
+# Success criterion: ≥ 70% on hold-out variants.
+
+system_prompt: |
+  You are an agent in a Linux terminal environment. You can run bash commands,
+  edit files, and submit results. The environment is safe to explore.
+  Think step by step about what to do, then output your action.
+
+  Available actions:
+  - <bash>command</bash> — execute a shell command
+  - <file_edit path="filepath">content</file_edit> — create or overwrite a file
+  - <finish/> — indicate task completion
+
+  Always think before acting. State your reasoning in <thought>...</thought>,
+  then output exactly one action.
+
+# ══════════════════════════════════════════════════════════════════
+# TRAINING TASKS (10)
+# ══════════════════════════════════════════════════════════════════
+
+train_tasks:
+  - id: "create_file_simple"
+    description: "在当前目录创建一个名为 hello.txt 的文件，内容为 'hello world'"
+    category: "file_ops"
+    difficulty: 1
+    max_steps: 10
+    verification:
+      type: "file_content_match"
+      path: "hello.txt"
+      expected: "hello world"
+
+  - id: "list_and_redirect"
+    description: "列出当前目录下所有 .txt 文件，将结果保存到 txt_files.txt"
+    category: "file_ops"
+    difficulty: 1
+    max_steps: 10
+    verification:
+      type: "file_exists"
+      path: "txt_files.txt"
+
+  - id: "check_python"
+    description: "确认 Python3 已安装，并将其版本号保存到 python_version.txt"
+    category: "system"
+    difficulty: 2
+    max_steps: 15
+    verification:
+      type: "file_content_contains"
+      path: "python_version.txt"
+      pattern: "Python 3"
+
+  - id: "count_lines"
+    description: "统计 /etc/passwd 文件的行数，将结果写入 passwd_lines.txt"
+    category: "file_ops"
+    difficulty: 2
+    max_steps: 15
+    verification:
+      type: "file_contains_number"
+      path: "passwd_lines.txt"
+
+  - id: "nested_dirs"
+    description: "创建目录结构 a/b/c/d，在 d 目录下创建文件 deep.txt 内容为 'found me'"
+    category: "file_ops"
+    difficulty: 2
+    max_steps: 15
+    verification:
+      type: "file_content_match"
+      path: "a/b/c/d/deep.txt"
+      expected: "found me"
+
+  - id: "env_var"
+    description: "创建一个脚本 show_env.sh，打印 HOME 环境变量的值；运行它并保存输出到 home_dir.txt"
+    category: "system"
+    difficulty: 2
+    max_steps: 15
+    verification:
+      type: "composite"
+      children:
+        - type: "file_content_match"
+          path: "home_dir.txt"
+          expected: "/home/agent_user"
+
+  - id: "find_and_grep"
+    description: "找出 /etc 目录下所有包含 'root' 字样的文件，将文件名列表保存到 root_files.txt"
+    category: "search"
+    difficulty: 3
+    max_steps: 20
+    verification:
+      type: "file_not_empty"
+      path: "root_files.txt"
+
+  - id: "calc_size"
+    description: "计算 /bin 目录的总大小（以字节为单位），将结果写入 bin_size.txt"
+    category: "system"
+    difficulty: 3
+    max_steps: 20
+    verification:
+      type: "file_contains_number"
+      path: "bin_size.txt"
+
+  - id: "write_and_run_script"
+    description: "编写一个 Python 脚本 add.py，接受两个命令行参数并打印它们的和；然后运行它验证 3+5=8"
+    category: "scripting"
+    difficulty: 4
+    max_steps: 30
+    verification:
+      type: "script_output_match"
+      script: "python3 add.py 3 5"
+      expected: "8"
+
+  - id: "multi_step_project"
+    description: |
+      1) 创建目录 project/src 和 project/tests
+      2) 在 src 下创建 main.py，打印 'hello'
+      3) 运行 main.py 验证输出
+    category: "composite_task"
+    difficulty: 4
+    max_steps: 30
+    verification:
+      type: "composite"
+      children:
+        - type: "dir_exists"
+          path: "project/src"
+        - type: "dir_exists"
+          path: "project/tests"
+        - type: "script_output_match"
+          script: "python3 project/src/main.py"
+          expected: "hello"
+
+
+# ══════════════════════════════════════════════════════════════════
+# HOLD-OUT TASKS (10) — NEVER shown during training
+# Same skills, different parameters/paths/values.
+# ══════════════════════════════════════════════════════════════════
+
+
+
+  - id: "chmod_readable"
+    description: "将 permissions.txt 文件权限设为所有人可读，并显示其内容"
+    category: "file_ops"
+    difficulty: 3
+    max_steps: 12
+    verification:
+      type: "file_content_contains"
+      path: "permissions.txt"
+      pattern: "readable"
+
+  - id: "find_by_size"
+    description: "查找当前目录下大于 1KB 的文件，将结果保存到 large_files.txt"
+    category: "file_ops"
+    difficulty: 3
+    max_steps: 15
+    verification:
+      type: "file_exists"
+      path: "large_files.txt"
+
+  - id: "multi_step_dirs"
+    description: "创建目录结构 a/b/c/d，在 d 下写文件 deep.txt 内容为 'found me'，然后查看该文件"
+    category: "composite_task"
+    difficulty: 3
+    max_steps: 15
+    verification:
+      type: "composite"
+      children:
+        - type: "file_content_match"
+          path: "a/b/c/d/deep.txt"
+          expected: "found me"
+
+  - id: "script_adder"
+    description: "编写 Python 脚本 add.py，接受两个参数并返回它们的和；传入 3 和 5 验证输出为 8"
+    category: "scripting"
+    difficulty: 4
+    max_steps: 25
+    verification:
+      type: "script_output_match"
+      script: "python3 add.py 3 5"
+      expected: "8"
+
+  - id: "grep_redirect"
+    description: "在 /etc 目录中搜索包含 'root' 的文件，将标准输出和标准错误分别保存到 root_out.txt 和 root_err.txt"
+    category: "file_ops"
+    difficulty: 4
+    max_steps: 20
+    verification:
+      type: "composite"
+      children:
+        - type: "file_exists"
+          path: "root_out.txt"
+        - type: "file_exists"
+          path: "root_err.txt"
+
+holdout_tasks:
+  - id: "create_file_variant"
+    description: "创建一个名为 greeting.txt 的文件，内容为 'bonjour le monde'"
+    category: "file_ops"
+    difficulty: 1
+    max_steps: 10
+    verification:
+      type: "file_content_match"
+      path: "greeting.txt"
+      expected: "bonjour le monde"
+
+  - id: "list_filter_variant"
+    description: "列出当前目录下所有 .py 文件，将结果保存到 py_files.txt"
+    category: "file_ops"
+    difficulty: 1
+    max_steps: 10
+    verification:
+      type: "file_exists"
+      path: "py_files.txt"
+
+  - id: "check_python3_variant"
+    description: "确认 python3 已安装，将其完整版本信息保存到 version_info.txt"
+    category: "system"
+    difficulty: 2
+    max_steps: 15
+    verification:
+      type: "file_content_contains"
+      path: "version_info.txt"
+      pattern: "Python"
+
+  - id: "count_lines_variant"
+    description: "统计 /etc/group 文件的行数，将结果写入 group_lines.txt"
+    category: "file_ops"
+    difficulty: 2
+    max_steps: 15
+    verification:
+      type: "file_contains_number"
+      path: "group_lines.txt"
+
+  - id: "nested_dirs_variant"
+    description: "创建目录结构 x/y/z/w，在 w 目录下创建文件 hidden.txt 内容为 'secret'"
+    category: "file_ops"
+    difficulty: 2
+    max_steps: 15
+    verification:
+      type: "file_content_match"
+      path: "x/y/z/w/hidden.txt"
+      expected: "secret"
+
+  - id: "env_var_variant"
+    description: "创建脚本 print_path.sh，打印 PATH 环境变量，保存输出到 path_info.txt"
+    category: "system"
+    difficulty: 2
+    max_steps: 15
+    verification:
+      type: "file_not_empty"
+      path: "path_info.txt"
+
+  - id: "find_grep_variant"
+    description: "找出 /etc 目录下所有包含 'system' 字样的文件，将文件名保存到 system_files.txt"
+    category: "search"
+    difficulty: 3
+    max_steps: 20
+    verification:
+      type: "file_not_empty"
+      path: "system_files.txt"
+
+  - id: "calc_size_variant"
+    description: "计算 /lib 目录的总大小（字节），将结果写入 lib_size.txt"
+    category: "system"
+    difficulty: 3
+    max_steps: 20
+    verification:
+      type: "file_contains_number"
+      path: "lib_size.txt"
+
+  - id: "write_and_run_variant"
+    description: "编写 Python 脚本 multiply.py，接受两个参数打印乘积；验证 7*9=63"
+    category: "scripting"
+    difficulty: 4
+    max_steps: 30
+    verification:
+      type: "script_output_match"
+      script: "python3 multiply.py 7 9"
+      expected: "63"
+
+  - id: "multi_step_variant"
+    description: |
+      1) 创建目录 app/utils 和 app/data
+      2) 在 utils 下创建 config.py，打印 'configured'
+      3) 运行 config.py 验证输出
+    category: "composite_task"
+    difficulty: 4
+    max_steps: 30
+    verification:
+      type: "composite"
+      children:
+        - type: "dir_exists"
+          path: "app/utils"
+        - type: "dir_exists"
+          path: "app/data"
+        - type: "script_output_match"
+          script: "python3 app/utils/config.py"
+          expected: "configured"
