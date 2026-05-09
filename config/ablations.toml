@@ -1,0 +1,27 @@
+# Ablation configurations for Phase 1 holdout optimization
+# Each [[ablation]] block defines one experimental run
+
+[defaults]
+steps = 20            # shorter for ablation speed
+sft_file = "data/terminal_sft_extended.jsonl"
+temp_mix = true
+
+[[ablation]]
+name = "lr5e6_ent003"
+learning_rate = 0.000005
+entropy_coef = 0.03
+
+[[ablation]]
+name = "lr5e6_ent005"
+learning_rate = 0.000005
+entropy_coef = 0.05
+
+[[ablation]]
+name = "lr1e5_ent003"
+learning_rate = 0.00001
+entropy_coef = 0.03
+
+[[ablation]]
+name = "lr1e5_ent005"
+learning_rate = 0.00001
+entropy_coef = 0.05
