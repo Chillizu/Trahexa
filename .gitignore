@@ -11,3 +11,9 @@ __pycache__/
 .venv/
 venv/
 .entire/
+models/
+checkpoints/
+data/skills*
+*.safetensors
+*.bin
+logs/
