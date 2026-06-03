@@ -15,3 +15,7 @@
 | 8 | 2026-06-03 | git | 创建 dev 分支并推送 | `dev` 分支 | `git checkout -b dev` → commit AGENTS.md + PLAN.md + requirements.txt 改动 → `git push origin dev` → `main` 保持原样 | ✅ |
 | 9 | 2026-06-03 | config | 更新全局 Git 双树策略 | `~/.pi/agent/AGENTS.md` | 从"决不 push dev"改为"dev 频繁 commit+push，milestone squash-merge 到 main 后再 push main" | ✅ |
 | 10 | 2026-06-03 | doc | 创建项目 CHANGELOG.md | `CHANGELOG.md` | 本文件 | ✅ |
+| 11 | 2026-06-03 | system | 安装并配置 Docker | `docker` | 替换 AUR docker-cli-bin 为官方 docker 包 → 配置 mihomo 代理 → 配置 dockerproxy.net 镜像源 → 拉取 ubuntu:22.04 | ✅ |
+| 12 | 2026-06-03 | model | 下载 DeepSeek-R1-Distill-Qwen-1.5B | `models/` | 通过 Modelscope（阿里云）下载 3.3GB，~2min，设置 models/deepseek-local 软链接 | ✅ |
+| 13 | 2026-06-03 | feat | 创建 Ollama API 客户端 | `train/ollama_client.py` | 封装 gemma4:e4b 调用，支持 system prompt、temperature、timeout 配置 | ✅ |
+| 14 | 2026-06-03 | feat | Phase 0 PoC 循环脚本 | `scripts/poc_loop.py` | 端到端验证：Ollama→CoT→Docker→结果→循环。4 步 100% 成功率 | ✅ |
