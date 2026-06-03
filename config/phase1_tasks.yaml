@@ -20,7 +20,7 @@ system_prompt: |
   then output exactly one action.
 
 # ══════════════════════════════════════════════════════════════════
-# TRAINING TASKS (10)
+# TRAINING TASKS (15)
 # ══════════════════════════════════════════════════════════════════
 
 train_tasks:
