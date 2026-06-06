@@ -17,3 +17,12 @@ data/skills*
 *.safetensors
 *.bin
 logs/
+
+# Training data & logs
+data/*.jsonl
+data/*.log
+data/*.txt
+data/curriculum*.json
+data/.train_ready
+data/.sft_done
+data/.grpo_done
