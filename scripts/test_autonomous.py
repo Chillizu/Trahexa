@@ -8,7 +8,7 @@ from sandbox.docker_env import DockerSandbox, DockerSandboxConfig
 
 async def main():
     base = AutoModelForCausalLM.from_pretrained("models/deepseek-local", trust_remote_code=True, torch_dtype=torch.float32)
-    model = PeftModel.from_pretrained(base, "checkpoints/deepseek-diverse-v1/best")
+    model = PeftModel.from_pretrained(base, "checkpoints/deepseek-diverse-sft-v1/epoch-3")
     tok = AutoTokenizer.from_pretrained("models/deepseek-local", trust_remote_code=True)
 
     s = DockerSandbox(DockerSandboxConfig(network="none", memory_limit="256m", cpu_limit=2, timeout_per_action=20))
@@ -19,7 +19,8 @@ async def main():
     
     for step in range(15):
         state = s.get_state()
-        prompt = f"Terminal.\n[cwd:{state.cwd}] [files:{len(state.files)}]\n> "
+        # 明确鼓励多样性的 prompt
+        prompt = f"Terminal.\n[cwd:{state.cwd}] [files:{len(state.files)}]\nTry something new. Don't repeat the same command.\n> "
         
         enc = tok(prompt, return_tensors="pt", truncation=True, max_length=128)
         with torch.no_grad():
