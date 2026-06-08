@@ -24,29 +24,12 @@ from sandbox.docker_env import DockerSandbox, DockerSandboxConfig
 from train.curriculum import CurriculumTracker, SKILL_TREE
 from train.curiosity import CuriosityModule
 
-SYSTEM_PROMPT = """You are an AI agent in a Linux terminal. You are FREE to explore.
-
-Your goal is to learn about the environment, discover new commands,
-and master your skill tree.
-
-Rules:
-- Explore freely — no assigned tasks
-- When you see something interesting, investigate it
-- Use `man <command>` or `<command> --help` to learn new commands
-- Track what you've learned
-- When you feel you've explored enough, say <finish/>
-"""
+SYSTEM_PROMPT = "Terminal."
 
 
 def build_explore_prompt(curiosity: CuriosityModule, cwd: str, files: int) -> str:
-    """Build prompt that encourages exploration."""
-    guide = curiosity.get_exploration_prompt()
-    return f"""{guide}
-
-当前状态: [cwd:{cwd}] [files:{files}]
-
-你现在想做什么？自由探索吧！
-记住用 <thought> 说明你的想法，然后 <bash> 执行命令。"""
+    """Build prompt — SFT format, simple"""
+    return f"Terminal.\n[cwd:{cwd}] [files:{files}]\nExplore the sandbox. Try any command.\n> "
 
 
 async def main():

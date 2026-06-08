@@ -145,10 +145,19 @@ async def run_rollout(
     task_reward = 1.0 if exit_code == 0 else -0.2
     curiosity_reward = cr["total"]
     
-    # 格式奖励
+    # 格式奖励 + 思维奖励
     format_reward = 0.1 if has_bash else -0.5
+    
+    # 🧠 重奖思考，重罚不思考
     if has_thought:
-        format_reward += 0.05
+        format_reward += 0.5  # 有思考就给大奖励
+        print(f"       🧠 有思考! +0.5")
+    else:
+        format_reward -= 0.3  # 没思考就惩罚
+    
+    # 探索步骤额外奖励思考
+    if has_thought and "探索" in task or "自由" in task:
+        format_reward += 0.3  # 自由探索时思考更重要
     
     total_reward = task_reward + curiosity_reward + format_reward
     
@@ -208,6 +217,10 @@ async def main():
     curriculum = CurriculumTracker("data/curriculum_train.json")
     curiosity = CuriosityModule(curriculum)
     
+    # 多样性追踪 — 让模型不走重复路径
+    global_command_set = set()  # 整个训练中用过的命令
+    session_command_sequences = []  # 每组 rollout 的命令序列
+    
     # Docker 沙箱（全局复用）
     sandbox = DockerSandbox(DockerSandboxConfig(
         network="none", memory_limit="256m", cpu_limit=2, timeout_per_action=15,
@@ -246,13 +259,42 @@ async def main():
         rewards = [r["total_reward"] for r in rollouts]
         advantages = compute_grpo_advantages(rewards)
         
+        # 多样性奖励 — 避免路径固化
+        for i, r in enumerate(rollouts):
+            cmd = r["command"]
+            first_word = cmd.split()[0].lower() if cmd else ""
+            
+            diversity_bonus = 0.0
+            if first_word and first_word not in global_command_set:
+                # 🏆 从未见过的命令！高多样性奖励
+                diversity_bonus += 0.5
+                global_command_set.add(first_word)
+            elif first_word and len(session_command_sequences) > 0:
+                last = session_command_sequences[-1]
+                if first_word == last:
+                    # 连续重复同一命令 → 惩罚
+                    diversity_bonus -= 0.3
+                else:
+                    # 用了不同命令 → 奖励
+                    diversity_bonus += 0.2
+            
+            r["diversity_bonus"] = diversity_bonus
+            r["total_reward"] += diversity_bonus
+            session_command_sequences.append(first_word) if first_word else None
+        
+        # 重新计算 rewards（因为加了多样性奖励）
+        rewards = [r["total_reward"] for r in rollouts]
+        advantages = compute_grpo_advantages(rewards)
+        
         # Print rollouts
         for i, (r, adv) in enumerate(zip(rollouts, advantages)):
             cmd = r["command"][:30] if r["command"] else "(none)"
             curiosity_str = r["curiosity_reason"][:40] if r["curiosity_reason"] else ""
+            div_str = f"div={r['diversity_bonus']:+.1f}" if r.get('diversity_bonus',0) != 0 else ""
             print(f"  [{i}] cmd={cmd:25s} "
                   f"task={r['task_reward']:+.1f} "
                   f"cur={r['curiosity_reward']:+.1f} "
+                  f"{div_str:10s} "
                   f"tot={r['total_reward']:+.1f} "
                   f"adv={adv:+.2f}")
             if curiosity_str:
