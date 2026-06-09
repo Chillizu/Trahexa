@@ -189,7 +189,7 @@ def main():
     # Load data
     print(f"\nLoading data: {args.data}")
     dataset = SFTDataset(args.data, tokenizer, max_length=args.max_length)
-    loader = DataLoader(dataset, batch_size=args.batch, shuffle=True)
+    loader = DataLoader(dataset, batch_size=args.batch, shuffle=True, num_workers=0)
 
     # Optimizer
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr)
