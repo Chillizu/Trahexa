@@ -33,29 +33,27 @@ from train.curiosity import CuriosityModule
 # ── Tasks for GRPO ────────────────────────────────────────────────
 
 TASKS = [
-    "看看当前目录里有什么",
-    "查看 /etc 目录下有哪些文件",
-    "查看 /tmp 目录里有什么",
-    "创建一个名为 test.txt 的空文件",
-    "创建一个叫 mydata 的目录",
-    "查看 /etc/hostname 的内容",
-    "查看 /etc/os-release 的内容",
-    "统计 /etc/passwd 有多少行",
-    "查看当前日期和时间",
-    "查看磁盘使用情况",
-    "查看当前登录用户",
-    "搜索 root 在 /etc/passwd 里",
-    "找当前目录下所有 .txt 文件",
+    "list files in current directory",
+    "list files in /etc",
+    "list files in /tmp",
+    "create an empty file test.txt",
+    "create a directory called mydata",
+    "view contents of /etc/hostname",
+    "view contents of /etc/os-release",
+    "count lines in /etc/passwd",
+    "show current date and time",
+    "check disk usage",
+    "check current user",
+    "search for root in /etc/passwd",
+    "find all .txt files",
 ]
 
-# ── 探索任务（无具体任务，自由探索）───
-
 EXPLORE_TASKS = [
-    "探索这个沙箱环境，看看有什么有趣的",
-    "随便逛逛这个系统，看看你能发现什么",
-    "试试一些你还没用过的命令",
-    "用 man 或 --help 学一个新命令",
-    "看看有没有你没去过的目录",
+    "explore the sandbox, see what you can find",
+    "wander around the system, discover something interesting",
+    "try some commands you haven't used before",
+    "use man or --help to learn a new command",
+    "check if there are directories you haven't visited",
 ]
 
 
@@ -98,12 +96,14 @@ def parse_action(text: str) -> tuple[str, str]:
 
 
 async def run_rollout(
-    model, tokenizer, task: str, sandbox,
+    model, tokenizer, task: str, 
     curriculum: CurriculumTracker, curiosity: CuriosityModule,
 ) -> dict:
-    """Run one rollout with curiosity rewards."""
-    # 重置沙箱
-    sandbox.reset()
+    """Run one rollout with curiosity rewards — creates its own sandbox."""
+    sandbox = DockerSandbox(DockerSandboxConfig(
+        network="none", memory_limit="256m", cpu_limit=2, timeout_per_action=15,
+    ))
+    sandbox.start()
     
     state = sandbox.get_state()
     prompt = build_prompt(task, curriculum, state.cwd)
@@ -159,6 +159,14 @@ async def run_rollout(
     if has_thought and "探索" in task or "自由" in task:
         format_reward += 0.3  # 自由探索时思考更重要
     
+    # Debug: print response if empty
+    if not response.strip():
+        print(f"       ⚠️ 空响应! prompt_length={len(prompt)}")
+    elif not has_bash:
+        print(f"       ⚠️ 无bash标签! response={response[:60]}")
+    
+    sandbox.stop()
+    
     total_reward = task_reward + curiosity_reward + format_reward
     
     return {
@@ -191,13 +199,22 @@ async def main():
     print(f"  奖励: 任务 + 好奇心 + 格式")
     print(f"{'='*60}\n")
     
-    # 加载模型
+    # 加载模型 — 根据 checkpoint 自动选择基座
     print("Loading model...")
+    import json
+    adapter_config_path = f"{args.model}/adapter_config.json"
+    base_model_path = "models/deepseek-local"  # 默认
+    if os.path.exists(adapter_config_path):
+        with open(adapter_config_path) as f:
+            cfg = json.load(f)
+            base_model_path = cfg.get("base_model_name_or_path", base_model_path)
+    print(f"  基座: {base_model_path}")
+    
     base = AutoModelForCausalLM.from_pretrained(
-        "models/deepseek-local", trust_remote_code=True, torch_dtype=torch.float32
+        base_model_path, trust_remote_code=True, torch_dtype=torch.float32
     )
     model = PeftModel.from_pretrained(base, args.model)
-    tokenizer = AutoTokenizer.from_pretrained("models/deepseek-local", trust_remote_code=True)
+    tokenizer = AutoTokenizer.from_pretrained(base_model_path, trust_remote_code=True)
     tokenizer.pad_token = tokenizer.eos_token
     
     # 只训练 LoRA 参数
@@ -218,15 +235,9 @@ async def main():
     curiosity = CuriosityModule(curriculum)
     
     # 多样性追踪 — 让模型不走重复路径
-    global_command_set = set()  # 整个训练中用过的命令
-    session_command_sequences = []  # 每组 rollout 的命令序列
-    
-    # Docker 沙箱（全局复用）
-    sandbox = DockerSandbox(DockerSandboxConfig(
-        network="none", memory_limit="256m", cpu_limit=2, timeout_per_action=15,
-    ))
-    sandbox.start()
-    print(f"  Sandbox: {sandbox.container.id[:12]}")
+    global_command_set = set()
+    session_command_sequences = []
+    print(f"  Sandbox: 每个 rollout 独立创建")
     
     # 训练循环
     os.makedirs(args.output, exist_ok=True)
@@ -249,11 +260,12 @@ async def main():
             task = random.choice(TASKS)
             print(f"  📋 Step {step+1}/{args.steps}: {task[:40]}...")
         
-        # Run group of rollouts
-        rollouts = await asyncio.gather(*[
-            run_rollout(model, tokenizer, task, sandbox, curriculum, curiosity)
-            for _ in range(args.group_size)
-        ])
+        # Run group of rollouts (顺序执行，避免 Docker 并发冲突)
+        rollouts = []
+        for ri in range(args.group_size):
+            ro = await run_rollout(model, tokenizer, task, curriculum, curiosity)
+            rollouts.append(ro)
+            print(f"     rollout {ri+1}/{args.group_size} 完成")
         
         # Compute GRPO advantages using TOTAL reward
         rewards = [r["total_reward"] for r in rollouts]
@@ -363,7 +375,6 @@ async def main():
             print(f"  💾 保存 checkpoint + 课程进度")
     
     # 结束
-    sandbox.stop()
     curriculum.save()
     
     # 最终报告
